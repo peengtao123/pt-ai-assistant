@@ -1,7 +1,7 @@
 {
   "name": "pt-ai-assistant",
   "displayName": "aaap",
-  "description": "",
+  "description": "AI Assistant with Chat Interface",
   "version": "0.0.1",
   "engines": {
     "vscode": "^1.117.0"
@@ -11,13 +11,87 @@
   ],
   "activationEvents": [],
   "main": "./out/extension.js",
-  "contributes": {
+"contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "ai-assistant-container",
+          "title": "AI Assistant",
+          "icon": "$(comment-discussion)"
+        }
+      ]
+    },
+    "views": {
+      "ai-assistant-container": [
+        {
+          "type": "webview",
+          "id": "aiAssistantChat",
+          "name": "AI Chat"
+        }
+      ]
+    },
     "commands": [
       {
-        "command": "pt-ai-assistant.helloWorld",
-        "title": "Hello World"
+        "command": "ai-assistant-prototype.openChat",
+        "title": "AI Assistant: Open Chat Window",
+        "category": "AI Assistant",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "ai-assistant-prototype.askChat",
+        "title": "AI Assistant: Ask Chat (Quick)",
+        "category": "AI Assistant"
+      },
+      {
+        "command": "ai-assistant-prototype.quickFix",
+        "title": "AI Assistant: Quick Fix Selection",
+        "category": "AI Assistant"
+      },
+      {
+        "command": "ai-assistant-prototype.clearChat",
+        "title": "AI Assistant: Clear Chat History",
+        "category": "AI Assistant",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "catCoding.start",
+        "title": "Start new cat coding session",
+        "category": "Cat Coding"
       }
-    ]
+    ],
+    "keybindings": [
+      {
+        "command": "ai-assistant-prototype.openChat",
+        "key": "ctrl+shift+c",
+        "mac": "cmd+shift+c"
+      },
+      {
+        "command": "ai-assistant-prototype.askChat",
+        "key": "ctrl+shift+a",
+        "mac": "cmd+shift+a"
+      },
+      {
+        "command": "ai-assistant-prototype.quickFix",
+        "key": "ctrl+shift+f",
+        "mac": "cmd+shift+f"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "ai-assistant-prototype.quickFix",
+          "group": "ai_assistant",
+          "when": "editorHasSelection"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "ai-assistant-prototype.clearChat",
+          "when": "view == aiAssistantChat",
+          "group": "navigation"
+        }
+      ]
+    }
   },
   "scripts": {
     "vscode:prepublish": "npm run compile",

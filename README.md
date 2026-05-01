@@ -1,71 +1,111 @@
-# pt-ai-assistant README
+# PT AI Assistant
 
-This is the README for your extension "pt-ai-assistant". After writing up a brief description, we recommend including the following sections.
+一个功能强大的 VS Code AI 助手扩展，提供类似聊天窗口的交互界面，帮助您更高效地编写和理解代码。
 
-## Features
+## ✨ 功能特性
 
-Describe specific features of your extension including screenshots of your extension in action. Image paths are relative to this README file.
+### 💬 聊天窗口模式
+- **完整的对话界面**：类似即时通讯软件的聊天体验
+- **多轮对话支持**：保留上下文历史，进行连续对话
+- **流式响应**：实时显示 AI 回复内容
+- **消息时间戳**：每条消息都显示发送时间
+- **一键操作**：快速复制或应用 AI 生成的代码
 
-For example if there is an image subfolder under your extension project workspace:
+### 🚀 快捷命令
+- **快速提问**：通过输入框快速向 AI 提问
+- **代码修复**：对选中的代码进行优化、修复、添加注释或解释
+- **智能上下文**：自动使用当前文件或选中代码作为上下文
 
-\!\[feature X\]\(images/feature-x.png\)
+### 🎨 用户友好的界面
+- **美观的聊天气泡**：区分用户和 AI 的消息
+- **代码高亮显示**：自动格式化代码块
+- **响应式设计**：自适应不同窗口大小
+- **VS Code 主题集成**：完美匹配您的编辑器主题
 
-> Tip: Many popular extensions utilize animations. This is an excellent way to show off your extension! We recommend short, focused animations that are easy to follow.
+## 📖 使用方法
 
-## Requirements
+### 打开聊天窗口
+1. 使用快捷键 `Ctrl+Shift+C` (Mac: `Cmd+Shift+C`)
+2. 或在命令面板中搜索 "AI Assistant: Open Chat Window"
 
-If you have any requirements or dependencies, add a section describing those and how to install and configure them.
+### 在聊天窗口中交流
+1. 在底部输入框中输入您的问题
+2. 按 `Enter` 发送消息（`Shift+Enter` 换行）
+3. AI 会实时显示回复
+4. 如果回复中包含代码，可以点击按钮复制或应用到编辑器
 
-## Extension Settings
+### 快速提问（不打开聊天窗口）
+- 快捷键：`Ctrl+Shift+A` (Mac: `Cmd+Shift+A`)
+- 弹出输入框，输入问题后直接获得回答
 
-Include if your extension adds any VS Code settings through the `contributes.configuration` extension point.
+### 代码快速修复
+1. 选中要处理的代码
+2. 右键选择 "AI Assistant: Quick Fix Selection"
+3. 或使用快捷键 `Ctrl+Shift+F` (Mac: `Cmd+Shift+F`)
+4. 选择操作类型：
+   - 优化代码
+   - 修复潜在问题
+   - 添加注释
+   - 解释代码
 
-For example:
+### 清空聊天记录
+- 在聊天窗口顶部点击 "🗑️ 清空" 按钮
+- 或在命令面板中搜索 "AI Assistant: Clear Chat History"
 
-This extension contributes the following settings:
+## ⚙️ 前置要求
 
-* `myExtension.enable`: Enable/disable this extension.
-* `myExtension.thing`: Set to `blah` to do something.
+### 必需配置
+您需要配置以下任一 AI 模型提供商：
 
-## Known Issues
+1. **GitHub Copilot**（推荐）
+   - 在 VS Code 中登录 GitHub 账号
+   - 安装并激活 GitHub Copilot 扩展
+   - [查看文档](https://code.visualstudio.com/docs/editor/github-copilot)
 
-Calling out known issues can help limit users opening duplicate issues against your extension.
+2. **其他语言模型提供商**
+   - 在 VS Code 设置中配置其他支持的模型提供商
 
-## Release Notes
+## 🔧 扩展设置
 
-Users appreciate release notes as you update your extension.
+本扩展目前不需要额外的配置项，所有设置都通过 VS Code 的语言模型 API 自动管理。
 
-### 1.0.0
+## 📝 快捷键列表
 
-Initial release of ...
+| 快捷键 | 功能 |
+|--------|------|
+| `Ctrl+Shift+C` (Mac: `Cmd+Shift+C`) | 打开聊天窗口 |
+| `Ctrl+Shift+A` (Mac: `Cmd+Shift+A`) | 快速提问 |
+| `Ctrl+Shift+F` (Mac: `Cmd+Shift+F`) | 快速修复选中代码 |
 
-### 1.0.1
+## 💡 使用技巧
 
-Fixed issue #.
+1. **利用上下文**：选中相关代码后再提问，AI 能给出更精准的回答
+2. **多轮对话**：在聊天窗口中可以基于之前的对话继续提问
+3. **代码应用**：AI 生成的代码可以直接应用到编辑器，无需手动复制粘贴
+4. **清空历史**：开始新话题时，建议清空聊天记录以获得更好的体验
 
-### 1.1.0
+## 🐛 已知问题
 
-Added features X, Y, and Z.
+- 首次使用时需要授权访问语言模型
+- 如果未配置任何模型提供商，扩展将无法正常工作
+- 超长代码可能会被截断（限制为 2000 字符）
+
+## 📦 版本历史
+
+### 0.0.1
+- ✨ 初始版本发布
+- 💬 实现聊天窗口功能
+- 🚀 添加快速提问和代码修复命令
+- 🎨 美化用户界面
+
+## 🤝 贡献
+
+欢迎提交问题和改进建议！
+
+## 📄 许可证
+
+本项目遵循 MIT 许可证。
 
 ---
 
-## Following extension guidelines
-
-Ensure that you've read through the extensions guidelines and follow the best practices for creating your extension.
-
-* [Extension Guidelines](https://code.visualstudio.com/api/references/extension-guidelines)
-
-## Working with Markdown
-
-You can author your README using Visual Studio Code. Here are some useful editor keyboard shortcuts:
-
-* Split the editor (`Cmd+\` on macOS or `Ctrl+\` on Windows and Linux).
-* Toggle preview (`Shift+Cmd+V` on macOS or `Shift+Ctrl+V` on Windows and Linux).
-* Press `Ctrl+Space` (Windows, Linux, macOS) to see a list of Markdown snippets.
-
-## For more information
-
-* [Visual Studio Code's Markdown Support](http://code.visualstudio.com/docs/languages/markdown)
-* [Markdown Syntax Reference](https://help.github.com/articles/markdown-basics/)
-
-**Enjoy!**
+**享受与 AI 助手的愉快对话吧！** 🎉
