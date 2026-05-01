@@ -761,57 +761,125 @@ function getChatHtml(messages: ChatMessage[], isLoading: boolean): string {
         
         .input-container {
             padding: 16px;
-            background-color: var(--vscode-editor-background);
+            background: linear-gradient(to bottom, var(--vscode-editor-background), var(--vscode-sideBar-background));
             border-top: 1px solid var(--vscode-widget-border);
+            box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.05);
         }
         
         .input-wrapper {
             display: flex;
-            gap: 8px;
+            gap: 10px;
             align-items: flex-end;
+            position: relative;
         }
         
         #messageInput {
             flex: 1;
             min-height: 60px;
             max-height: 150px;
-            padding: 12px;
-            border: 1px solid var(--vscode-input-border);
-            border-radius: 8px;
+            padding: 14px 16px;
+            border: 2px solid var(--vscode-input-border);
+            border-radius: 12px;
             background-color: var(--vscode-input-background);
             color: var(--vscode-input-foreground);
             font-family: var(--vscode-font-family);
             font-size: 14px;
+            line-height: 1.5;
             resize: vertical;
             outline: none;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+        }
+        
+        #messageInput:hover {
+            border-color: var(--vscode-button-background);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
         }
         
         #messageInput:focus {
             border-color: var(--vscode-focusBorder);
+            box-shadow: 0 0 0 3px rgba(var(--vscode-focusBorder-rgb, 0, 120, 212), 0.2), 0 4px 12px rgba(0, 0, 0, 0.15);
+            transform: translateY(-1px);
+        }
+        
+        #messageInput::placeholder {
+            color: var(--vscode-descriptionForeground);
+            opacity: 0.7;
+        }
+        
+        #messageInput:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            background-color: var(--vscode-disabledBackground);
         }
         
         #sendButton {
-            padding: 12px 20px;
-            background-color: var(--vscode-button-background);
+            padding: 14px 24px;
+            background: linear-gradient(135deg, var(--vscode-button-background) 0%, var(--vscode-button-hoverBackground) 100%);
             color: var(--vscode-button-foreground);
             border: none;
-            border-radius: 8px;
+            border-radius: 12px;
             cursor: pointer;
             font-size: 14px;
             font-weight: 600;
-            transition: background-color 0.2s;
+            letter-spacing: 0.5px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
             white-space: nowrap;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            position: relative;
+            overflow: hidden;
+            min-width: 90px;
+            height: fit-content;
         }
         
-        #sendButton:hover {
-            background-color: var(--vscode-button-hoverBackground);
+        #sendButton::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.3);
+            transform: translate(-50%, -50%);
+            transition: width 0.6s, height 0.6s;
+        }
+        
+        #sendButton:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.2);
+            background: linear-gradient(135deg, var(--vscode-button-hoverBackground) 0%, var(--vscode-button-background) 100%);
+        }
+        
+        #sendButton:hover:not(:disabled)::before {
+            width: 300px;
+            height: 300px;
+        }
+        
+        #sendButton:active:not(:disabled) {
+            transform: translateY(0);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
         }
         
         #sendButton:disabled {
             opacity: 0.5;
             cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+            background: var(--vscode-disabledBackground);
         }
         
+        /* 发送按钮图标动画 */
+        #sendButton:not(:disabled)::after {
+            content: ' ➤';
+            display: inline-block;
+            transition: transform 0.3s ease;
+        }
+        
+        #sendButton:hover:not(:disabled)::after {
+            transform: translateX(3px);
+        }
+
         .toolbar {
             padding: 8px 16px;
             background-color: var(--vscode-editor-background);
@@ -898,11 +966,12 @@ function getChatHtml(messages: ChatMessage[], isLoading: boolean): string {
         <div class="input-wrapper">
             <textarea 
                 id="messageInput" 
-                placeholder="输入您的问题... (按 Enter 发送，Shift+Enter 换行)"
+                placeholder="✨ 输入您的问题... (按 Enter 发送，Shift+Enter 换行)"
                 onkeydown="handleKeyDown(event)"
+                rows="3"
             ></textarea>
             <button id="sendButton" onclick="sendMessage()" ${isLoading ? 'disabled' : ''}>
-                发送 ➤
+                ${isLoading ? '⏳ 发送中...' : '🚀 发送'}
             </button>
         </div>
     </div>
@@ -918,6 +987,15 @@ function getChatHtml(messages: ChatMessage[], isLoading: boolean): string {
             chatContainer.scrollTop = chatContainer.scrollHeight;
         }, 100);
         
+        // 自动调整文本框高度
+        function autoResizeTextarea() {
+            messageInput.style.height = 'auto';
+            messageInput.style.height = Math.min(messageInput.scrollHeight, 150) + 'px';
+        }
+        
+        // 监听输入事件
+        messageInput.addEventListener('input', autoResizeTextarea);
+        
         // 处理键盘事件
         function handleKeyDown(event) {
             if (event.key === 'Enter' && !event.shiftKey) {
@@ -931,10 +1009,18 @@ function getChatHtml(messages: ChatMessage[], isLoading: boolean): string {
             const message = messageInput.value.trim();
             if (!message) return;
             
+            // 添加发送动画效果
+            sendButton.style.transform = 'scale(0.95)';
+            setTimeout(() => {
+                sendButton.style.transform = '';
+            }, 150);
+            
             // 禁用输入框和按钮
             messageInput.disabled = true;
             sendButton.disabled = true;
+            sendButton.innerHTML = '⏳ 发送中...';
             messageInput.value = '';
+            messageInput.style.height = 'auto';
             
             // 发送消息到扩展
             vscode.postMessage({
@@ -976,9 +1062,11 @@ function getChatHtml(messages: ChatMessage[], isLoading: boolean): string {
             if (message.command === 'enableInput') {
                 messageInput.disabled = false;
                 sendButton.disabled = false;
+                sendButton.innerHTML = '🚀 发送';
                 messageInput.focus();
             }
         });
+
     </script>
 </body>
 </html>`;
