@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
+import { AIServiceManager, ChatMessage as AIChatMessage } from './aiServiceManager';
 
 // 消息类型定义
-interface ChatMessage {
+interface LocalChatMessage {
     role: 'user' | 'assistant';
     content: string;
     timestamp: number;
@@ -9,7 +10,7 @@ interface ChatMessage {
 
 // 聊天会话类
 class ChatSession {
-    private messages: ChatMessage[] = [];
+    private messages: LocalChatMessage[] = [];
     private panel?: vscode.WebviewPanel;
     private view?: vscode.WebviewView;
     
@@ -23,7 +24,7 @@ class ChatSession {
         });
     }
     
-    getMessages(): ChatMessage[] {
+    getMessages(): LocalChatMessage[] {
         return [...this.messages];
     }
     
@@ -54,12 +55,15 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
     
     private _view?: vscode.WebviewView;
     private _chatSession: ChatSession;
+    private _aiService: AIServiceManager;
     
     constructor(
         private readonly _extensionUri: vscode.Uri,
-        chatSession: ChatSession
+        chatSession: ChatSession,
+        aiService: AIServiceManager
     ) {
         this._chatSession = chatSession;
+        this._aiService = aiService;
     }
     
     public resolveWebviewView(
@@ -112,8 +116,8 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
             // 显示加载状态
             this._updateWebview(true);
             
-            // 构建消息历史
-            const messages: vscode.LanguageModelChatMessage[] = [];
+            // 构建消息历史（转换为 AI 服务管理器的格式）
+            const messages: AIChatMessage[] = [];
             
             // 系统提示词
             const systemPrompt = `你是一个专业的 AI 编程助手，擅长多种编程语言。
@@ -121,40 +125,27 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
 当用户要求修改代码时，直接返回修改后的完整代码块，使用 \`\`\` 标记语言类型。
 当解释代码时，使用清晰的中文说明。`;
             
-            messages.push(vscode.LanguageModelChatMessage.User(systemPrompt));
+            messages.push({ role: 'system', content: systemPrompt });
             
             // 添加历史消息（最多保留最近 10 条）
             const recentMessages = this._chatSession.getMessages().slice(-10);
             for (const msg of recentMessages) {
                 if (msg.role === 'user') {
-                    messages.push(vscode.LanguageModelChatMessage.User(msg.content));
+                    messages.push({ role: 'user', content: msg.content });
                 } else {
-                    messages.push(vscode.LanguageModelChatMessage.Assistant(msg.content));
+                    messages.push({ role: 'assistant', content: msg.content });
                 }
             }
             
-            // 获取模型
-            let models = await vscode.lm.selectChatModels({});
-            if (!models || models.length === 0) {
-                models = await vscode.lm.selectChatModels({ vendor: 'copilot' });
-            }
-            
-            if (!models || models.length === 0) {
-                throw new Error('没有可用的语言模型');
-            }
-            
-            const model = models[0];
-            const response = await model.sendRequest(messages, {}, new vscode.CancellationTokenSource().token);
-            
             let fullResponse = '';
             
-            // 流式接收响应
-            for await (const chunk of response.text) {
+            // 使用 AI 服务管理器发送请求
+            await this._aiService.sendChatRequest(messages, (chunk) => {
                 fullResponse += chunk;
                 // 实时更新 AI 回复
                 this._chatSession.addMessage('assistant', fullResponse);
                 this._updateWebview();
-            }
+            });
             
         } catch (error) {
             console.error('AI 调用失败:', error);
@@ -182,8 +173,11 @@ export function activate(context: vscode.ExtensionContext) {
     // 创建全局聊天会话
     const chatSession = new ChatSession();
     
+    // 初始化 AI 服务管理器
+    const aiService = new AIServiceManager(context);
+    
     // 注册侧边栏视图提供者
-    const provider = new ChatViewProvider(context.extensionUri, chatSession);
+    const provider = new ChatViewProvider(context.extensionUri, chatSession, aiService);
     context.subscriptions.push(
         vscode.window.registerWebviewViewProvider(ChatViewProvider.viewType, provider)
     );
@@ -230,7 +224,7 @@ export function activate(context: vscode.ExtensionContext) {
         }
 
         // 3. 获取可用的语言模型
-        await askAI(userQuestion, codeContext, editor, contextRange, chatSession);
+        await askAI(userQuestion, codeContext, editor, contextRange, chatSession, aiService);
     });
 
     // 注册命令：快速修复（对选中的代码进行优化/修复）
@@ -273,7 +267,7 @@ export function activate(context: vscode.ExtensionContext) {
                 break;
         }
 
-        await askAI(prompt, selectedCode, editor, selection, chatSession);
+        await askAI(prompt, selectedCode, editor, selection, chatSession, aiService);
     });
 
     // 注册命令：清空聊天记录
@@ -398,7 +392,7 @@ async function handleUserMessage(userMessage: string, chatSession: ChatSession) 
 }
 
 // 更新聊天 Webview
-function updateChatWebview(webview: vscode.Webview, messages: ChatMessage[], isLoading: boolean) {
+function updateChatWebview(webview: vscode.Webview, messages: LocalChatMessage[], isLoading: boolean) {
     webview.html = getChatHtml(messages, isLoading);
 }
 
@@ -432,7 +426,8 @@ async function askAI(
     codeContext: string, 
     editor?: vscode.TextEditor,
     targetRange?: vscode.Range,
-    chatSession?: ChatSession
+    chatSession?: ChatSession,
+    aiService?: AIServiceManager
 ) {
     try {
         // 显示加载状态
@@ -440,68 +435,91 @@ async function askAI(
         statusBarItem.text = "$(sync~spin) AI 思考中...";
         statusBarItem.show();
 
-        // 获取可用的语言模型
-        let models = await vscode.lm.selectChatModels({});
-
-		// 如果为空，尝试指定 vendor
-		if (!models || models.length === 0) {
-			models = await vscode.lm.selectChatModels({ vendor: 'copilot' });
-		}
-
-        if (!models || models.length === 0) {
-            statusBarItem.dispose();
-            const action = await vscode.window.showErrorMessage(
-                '没有可用的语言模型。请确保：\n1. 已登录 GitHub Copilot\n2. 或已在 VS Code 设置中配置了其他模型提供商',
-                '查看文档'
-            );
-            if (action === '查看文档') {
-                vscode.env.openExternal(vscode.Uri.parse('https://code.visualstudio.com/docs/editor/github-copilot'));
-            }
-            return;
-        }
-
-        // 使用第一个可用模型
-        const model = models[0];
-        
-        // 构建消息
-        const messages: vscode.LanguageModelChatMessage[] = [];
+        // 构建消息（转换为 AI 服务管理器的格式）
+        const messages: AIChatMessage[] = [];
         
         // 系统提示词
         const systemPrompt = `你是一个专业的 AI 编程助手，擅长多种编程语言。
-			你的回答应该准确、简洁、实用。
-			当用户要求修改代码时，直接返回修改后的完整代码块，使用 \`\`\` 标记语言类型。
-			当解释代码时，使用清晰的中文说明。`;
+你的回答应该准确、简洁、实用。
+当用户要求修改代码时，直接返回修改后的完整代码块，使用 \`\`\` 标记语言类型。
+当解释代码时，使用清晰的中文说明。`;
         
-        messages.push(vscode.LanguageModelChatMessage.User(systemPrompt));
+        messages.push({ role: 'system', content: systemPrompt });
         
         // 添加代码上下文
         if (codeContext) {
-            messages.push(vscode.LanguageModelChatMessage.User(
-                `以下是相关的代码上下文：\n\n\`\`\`\n${codeContext}\n\`\`\``
-            ));
+            messages.push({ role: 'user', content: `以下是相关的代码上下文：\n\n\`\`\`\n${codeContext}\n\`\`\`` });
         }
         
         // 添加用户问题
-        messages.push(vscode.LanguageModelChatMessage.User(userQuestion));
+        messages.push({ role: 'user', content: userQuestion });
 
         // 如果有聊天会话，添加到会话中
         if (chatSession) {
             chatSession.addMessage('user', userQuestion);
         }
 
-        // 发送请求并流式接收响应
-        const response = await model.sendRequest(messages, {}, new vscode.CancellationTokenSource().token);
-        
         let fullResponse = '';
-        
-        for await (const chunk of response.text) {
-            fullResponse += chunk;
+
+        // 如果有 AI 服务管理器，使用它；否则使用旧的 vscode.lm API
+        if (aiService) {
+            await aiService.sendChatRequest(messages, (chunk) => {
+                fullResponse += chunk;
+                
+                // 如果有聊天面板，实时更新
+                const panel = chatSession?.getPanel();
+                if (panel) {
+                    chatSession!.addMessage('assistant', fullResponse);
+                    updateChatWebview(panel.webview, chatSession!.getMessages(), false);
+                }
+            });
+        } else {
+            // 旧的方式 - 直接使用 vscode.lm
+            // 获取可用的语言模型
+            let models = await vscode.lm.selectChatModels({});
+
+            // 如果为空，尝试指定 vendor
+            if (!models || models.length === 0) {
+                models = await vscode.lm.selectChatModels({ vendor: 'copilot' });
+            }
+
+            if (!models || models.length === 0) {
+                statusBarItem.dispose();
+                const action = await vscode.window.showErrorMessage(
+                    '没有可用的语言模型。请确保：\n1. 已登录 GitHub Copilot\n2. 或已在 VS Code 设置中配置了其他模型提供商',
+                    '查看文档'
+                );
+                if (action === '查看文档') {
+                    vscode.env.openExternal(vscode.Uri.parse('https://code.visualstudio.com/docs/editor/github-copilot'));
+                }
+                return;
+            }
+
+            // 转换为 VS Code 的消息格式
+            const lmMessages: vscode.LanguageModelChatMessage[] = [];
+            for (const msg of messages) {
+                if (msg.role === 'system' || msg.role === 'user') {
+                    lmMessages.push(vscode.LanguageModelChatMessage.User(msg.content));
+                } else {
+                    lmMessages.push(vscode.LanguageModelChatMessage.Assistant(msg.content));
+                }
+            }
+
+            // 使用第一个可用模型
+            const model = models[0];
             
-            // 如果有聊天面板，实时更新
-            const panel = chatSession?.getPanel();
-            if (panel) {
-                chatSession!.addMessage('assistant', fullResponse);
-                updateChatWebview(panel.webview, chatSession!.getMessages(), false);
+            // 发送请求并流式接收响应
+            const response = await model.sendRequest(lmMessages, {}, new vscode.CancellationTokenSource().token);
+            
+            for await (const chunk of response.text) {
+                fullResponse += chunk;
+                
+                // 如果有聊天面板，实时更新
+                const panel = chatSession?.getPanel();
+                if (panel) {
+                    chatSession!.addMessage('assistant', fullResponse);
+                    updateChatWebview(panel.webview, chatSession!.getMessages(), false);
+                }
             }
         }
         
@@ -613,7 +631,7 @@ function getWebviewContent(content: string): string {
 }
 
 // 聊天界面的 HTML 模板
-function getChatHtml(messages: ChatMessage[], isLoading: boolean): string {
+function getChatHtml(messages: LocalChatMessage[], isLoading: boolean): string {
     const messagesHtml = messages.map(msg => {
         const isUser = msg.role === 'user';
         const avatar = isUser ? '👤' : '🤖';

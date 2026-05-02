@@ -62,12 +62,44 @@
    - 安装并激活 GitHub Copilot 扩展
    - [查看文档](https://code.visualstudio.com/docs/editor/github-copilot)
 
-2. **其他语言模型提供商**
+2. **DeepSeek API**（新增支持）
+   - 访问 [DeepSeek 开放平台](https://platform.deepseek.com) 注册账号
+   - 在控制台创建 API Key
+   - 在 VS Code 设置中配置 API Key（见下方"扩展设置"）
+
+3. **其他语言模型提供商**
    - 在 VS Code 设置中配置其他支持的模型提供商
 
 ## 🔧 扩展设置
 
-本扩展目前不需要额外的配置项，所有设置都通过 VS Code 的语言模型 API 自动管理。
+本扩展支持多种 AI 提供商，您可以在 VS Code 设置中进行配置：
+
+### 配置步骤
+1. 打开 VS Code 设置 (`Ctrl+,` 或 `Cmd+,`)
+2. 搜索 "ai-assistant"
+3. 配置以下选项：
+
+#### 选择模型提供商
+- **ai-assistant.modelProvider**: 选择 AI 提供商
+  - `auto` (默认): 自动选择可用的模型
+  - `copilot`: 使用 GitHub Copilot
+  - `deepseek`: 使用 DeepSeek API
+
+#### DeepSeek 配置（如果选择 deepseek）
+- **ai-assistant.deepseekApiKey**: 输入您的 DeepSeek API Key
+  - 从 [DeepSeek 平台](https://platform.deepseek.com) 获取
+- **ai-assistant.deepseekModel**: 选择 DeepSeek 模型
+  - `deepseek-chat`: 通用对话模型（默认）
+  - `deepseek-reasoner`: 推理增强模型
+
+### 示例配置
+```json
+{
+  "ai-assistant.modelProvider": "deepseek",
+  "ai-assistant.deepseekApiKey": "sk-xxxxxxxxxxxxxxxx",
+  "ai-assistant.deepseekModel": "deepseek-chat"
+}
+```
 
 ## 📝 快捷键列表
 

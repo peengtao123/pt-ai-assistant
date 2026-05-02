@@ -11,7 +11,41 @@
   ],
   "activationEvents": [],
   "main": "./out/extension.js",
-"contributes": {
+  "contributes": {
+    "configuration": {
+      "title": "AI Assistant",
+      "properties": {
+        "ai-assistant.modelProvider": {
+          "type": "string",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "copilot",
+            "deepseek"
+          ],
+          "enumDescriptions": [
+            "自动选择可用的模型",
+            "使用 GitHub Copilot",
+            "使用 DeepSeek API（需要配置 API Key）"
+          ],
+          "description": "选择 AI 模型提供商"
+        },
+        "ai-assistant.deepseekApiKey": {
+          "type": "string",
+          "default": "",
+          "description": "DeepSeek API Key（从 https://platform.deepseek.com 获取）"
+        },
+        "ai-assistant.deepseekModel": {
+          "type": "string",
+          "default": "deepseek-chat",
+          "enum": [
+            "deepseek-chat",
+            "deepseek-reasoner"
+          ],
+          "description": "DeepSeek 模型选择"
+        }
+      }
+    },
     "viewsContainers": {
       "activitybar": [
         {
@@ -102,13 +136,17 @@
     "test": "vscode-test"
   },
   "devDependencies": {
-    "@types/vscode": "^1.118.0",
+    "@types/axios": "^0.9.36",
     "@types/mocha": "^10.0.10",
     "@types/node": "22.x",
-    "typescript-eslint": "^8.56.1",
+    "@types/vscode": "^1.118.0",
+    "@vscode/test-cli": "^0.0.12",
+    "@vscode/test-electron": "^2.5.2",
     "eslint": "^9.39.3",
     "typescript": "^5.9.3",
-    "@vscode/test-cli": "^0.0.12",
-    "@vscode/test-electron": "^2.5.2"
+    "typescript-eslint": "^8.56.1"
+  },
+  "dependencies": {
+    "axios": "^1.15.2"
   }
 }
