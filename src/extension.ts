@@ -24,6 +24,25 @@ class ChatSession {
         });
     }
     
+    /**
+     * 更新最后一条助手消息（用于流式响应）
+     */
+    updateLastAssistantMessage(content: string) {
+        if (this.messages.length > 0) {
+            const lastMessage = this.messages[this.messages.length - 1];
+            if (lastMessage.role === 'assistant') {
+                // 如果最后一条已经是 assistant 消息，更新它
+                lastMessage.content = content;
+            } else {
+                // 否则添加新的 assistant 消息
+                this.addMessage('assistant', content);
+            }
+        } else {
+            // 如果没有任何消息，添加新的
+            this.addMessage('assistant', content);
+        }
+    }
+    
     getMessages(): LocalChatMessage[] {
         return [...this.messages];
     }
@@ -107,6 +126,8 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
     private async _handleUserMessage(userMessage: string) {
         if (!this._view) return;
         
+        console.log('🔵 [DEBUG] 收到用户消息:', userMessage.substring(0, 50));
+        
         // 添加用户消息到会话
         this._chatSession.addMessage('user', userMessage);
         this._updateWebview();
@@ -115,6 +136,8 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
         try {
             // 显示加载状态
             this._updateWebview(true);
+            
+            console.log('🔵 [DEBUG] 开始构建消息历史...');
             
             // 构建消息历史（转换为 AI 服务管理器的格式）
             const messages: AIChatMessage[] = [];
@@ -137,18 +160,95 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
                 }
             }
             
-            let fullResponse = '';
+            console.log('🔵 [DEBUG] 消息历史构建完成，共', messages.length, '条消息');
+            console.log('🔵 [DEBUG] 当前模型提供商:', this._aiService.getModelProvider());
             
-            // 使用 AI 服务管理器发送请求
-            await this._aiService.sendChatRequest(messages, (chunk) => {
-                fullResponse += chunk;
-                // 实时更新 AI 回复
-                this._chatSession.addMessage('assistant', fullResponse);
-                this._updateWebview();
-            });
+            let fullResponse = '';
+
+            // 如果有 AI 服务管理器，使用它；否则使用旧的 vscode.lm API
+            if (this._aiService) {
+                console.log('🔵 [DEBUG] 使用 AIServiceManager 发送请求...');
+                
+                // 检查 DeepSeek 配置
+                if (this._aiService.getModelProvider() === 'deepseek') {
+                    const isConfigured = this._aiService.checkDeepSeekConfig();
+                    console.log('🔵 [DEBUG] DeepSeek 配置状态:', isConfigured ? '✅ 已配置' : '❌ 未配置');
+                }
+                
+                // 先添加一条空的 assistant 消息
+                if (this._chatSession) {
+                    this._chatSession.addMessage('assistant', '');
+                }
+                
+                console.log('🔵 [DEBUG] 开始接收流式响应...');
+                let chunkCount = 0;
+                
+                await this._aiService.sendChatRequest(messages, (chunk) => {
+                    fullResponse += chunk;
+                    chunkCount++;
+                    
+                    // 每收到 10 个 chunk 输出一次调试信息
+                    if (chunkCount % 10 === 0) {
+                        console.log('🔵 [DEBUG] 已接收', chunkCount, '个数据块，当前长度:', fullResponse.length);
+                    }
+                    
+                    // 更新最后一条 AI 回复并刷新视图
+                    this._chatSession.updateLastAssistantMessage(fullResponse);
+                    this._updateWebview();
+                    
+                    console.log('🔵 [DEBUG] 视图已更新，当前消息数:', this._chatSession.getMessages().length);
+                });
+                
+                console.log('🔵 [DEBUG] ✅ 流式响应完成！总共接收', chunkCount, '个数据块');
+                console.log('🔵 [DEBUG] 最终回复长度:', fullResponse.length, '字符');
+            } else {
+                // 旧的方式 - 直接使用 vscode.lm
+                // 获取可用的语言模型
+                let models = await vscode.lm.selectChatModels({});
+
+                // 如果为空，尝试指定 vendor
+                if (!models || models.length === 0) {
+                    models = await vscode.lm.selectChatModels({ vendor: 'copilot' });
+                }
+
+                if (!models || models.length === 0) {
+                    throw new Error('没有可用的语言模型');
+                }
+
+                // 转换为 VS Code 的消息格式
+                const lmMessages: vscode.LanguageModelChatMessage[] = [];
+                for (const msg of messages) {
+                    if (msg.role === 'system' || msg.role === 'user') {
+                        lmMessages.push(vscode.LanguageModelChatMessage.User(msg.content));
+                    } else {
+                        lmMessages.push(vscode.LanguageModelChatMessage.Assistant(msg.content));
+                    }
+                }
+
+                // 使用第一个可用模型
+                const model = models[0];
+                
+                // 发送请求并流式接收响应
+                const response = await model.sendRequest(lmMessages, {}, new vscode.CancellationTokenSource().token);
+                
+                for await (const chunk of response.text) {
+                    fullResponse += chunk;
+                    
+                    // 如果有聊天面板，实时更新
+                    const panel = this._chatSession?.getPanel();
+                    if (panel) {
+                        this._chatSession!.addMessage('assistant', fullResponse);
+                        this._updateWebview();
+                    }
+                }
+            }
             
         } catch (error) {
-            console.error('AI 调用失败:', error);
+            console.error('🔴 [DEBUG] ❌ AI 调用失败:', error);
+            console.error('🔴 [DEBUG] 错误类型:', error instanceof Error ? error.constructor.name : typeof error);
+            console.error('🔴 [DEBUG] 错误消息:', error instanceof Error ? error.message : String(error));
+            console.error('🔴 [DEBUG] 错误堆栈:', error instanceof Error ? error.stack : 'N/A');
+            
             const errorMsg = `❌ AI 请求失败: ${error instanceof Error ? error.message : String(error)}`;
             this._chatSession.addMessage('assistant', errorMsg);
             this._updateWebview();
@@ -158,7 +258,11 @@ class ChatViewProvider implements vscode.WebviewViewProvider {
     
     private _updateWebview(isLoading: boolean = false) {
         if (this._view) {
+            console.log('🔵 [DEBUG] _updateWebview 被调用, isLoading:', isLoading, '消息数:', this._chatSession.getMessages().length);
             this._view.webview.html = getChatHtml(this._chatSession.getMessages(), isLoading);
+            console.log('🔵 [DEBUG] Webview HTML 已更新');
+        } else {
+            console.warn('⚠️ [DEBUG] _updateWebview: this._view 为空，无法更新视图');
         }
     }
     
@@ -374,11 +478,14 @@ async function handleUserMessage(userMessage: string, chatSession: ChatSession) 
         
         let fullResponse = '';
         
+        // 先添加一条空的 assistant 消息
+        chatSession.addMessage('assistant', '');
+        
         // 流式接收响应
         for await (const chunk of response.text) {
             fullResponse += chunk;
-            // 实时更新 AI 回复
-            chatSession.addMessage('assistant', fullResponse);
+            // 实时更新最后一条 AI 回复
+            chatSession.updateLastAssistantMessage(fullResponse);
             updateChatWebview(panel.webview, chatSession.getMessages(), false);
         }
         
@@ -511,14 +618,19 @@ async function askAI(
             // 发送请求并流式接收响应
             const response = await model.sendRequest(lmMessages, {}, new vscode.CancellationTokenSource().token);
             
+            // 先添加一条空的 assistant 消息
+            if (chatSession) {
+                chatSession.addMessage('assistant', '');
+            }
+            
             for await (const chunk of response.text) {
                 fullResponse += chunk;
                 
                 // 如果有聊天面板，实时更新
                 const panel = chatSession?.getPanel();
-                if (panel) {
-                    chatSession!.addMessage('assistant', fullResponse);
-                    updateChatWebview(panel.webview, chatSession!.getMessages(), false);
+                if (panel && chatSession) {
+                    chatSession.updateLastAssistantMessage(fullResponse);
+                    updateChatWebview(panel.webview, chatSession.getMessages(), false);
                 }
             }
         }
@@ -632,12 +744,16 @@ function getWebviewContent(content: string): string {
 
 // 聊天界面的 HTML 模板
 function getChatHtml(messages: LocalChatMessage[], isLoading: boolean): string {
-    const messagesHtml = messages.map(msg => {
+    console.log('🔵 [DEBUG] getChatHtml 被调用, 消息数:', messages.length, 'isLoading:', isLoading);
+    
+    const messagesHtml = messages.map((msg, index) => {
         const isUser = msg.role === 'user';
         const avatar = isUser ? '👤' : '🤖';
         const bgColor = isUser ? 'var(--vscode-input-background)' : 'var(--vscode-editor-background)';
         const align = isUser ? 'flex-end' : 'flex-start';
         const formattedContent = formatMessageContent(msg.content);
+        
+        console.log(`🔵 [DEBUG] 渲染消息 ${index + 1}/${messages.length}: role=${msg.role}, content长度=${msg.content.length}`);
         
         return `
             <div class="message ${msg.role}" style="align-self: ${align};">
@@ -656,6 +772,8 @@ function getChatHtml(messages: LocalChatMessage[], isLoading: boolean): string {
             </div>
         `;
     }).join('');
+
+    console.log('🔵 [DEBUG] messagesHtml 生成完成，长度:', messagesHtml.length);
 
     return `
 <!DOCTYPE html>
